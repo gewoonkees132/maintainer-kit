@@ -43,14 +43,20 @@ Move every other secret into an environment limited to `main` the same way: a re
 gh api -X PATCH repos/R -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
   -F delete_branch_on_merge=true -f squash_merge_commit_title=COMMIT_OR_PR_TITLE -f squash_merge_commit_message=COMMIT_MESSAGES
 gh api -X PUT repos/R/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+gh api repos/R/actions/policies --input - <<'EOF'
+{"name": "maintainer check", "enforcement": "active",
+ "conditions": {"workflow_path": {"include": [".github/workflows/maintainer.yml"], "exclude": []}},
+ "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request_target", "issues"]}}]}
+EOF
 for label in nightly proposal brake maintainer-log; do gh label create "$label" -R R; done
 gh issue create -R R --title "Maintainer log" --label maintainer-log --body "Each night posts a heartbeat here."
 ```
+GitHub blocks `pull_request_target` in public repositories unless an Actions policy allows it. The policy above allows it, with `issues`, for the maintainer workflow only. Without it the check never starts: each run ends in a startup failure, which can't be re-run.
 
 ### 5. Test the check
 1. Open a pull request that changes one line of production code. The `maintainer` check fails and comments `no ceiling yet: set 'ceiling N'`.
-2. Open a pull request that sets `ceiling N` in `.maintainer/size`. The fence fails it, as it should. Approve it with `gh variable set MAINTAINER_OPEN -R R --body <its head commit>`, then re-run its check; if the re-run still fails, edit the pull request's title to start a fresh run. Merge it.
-3. Re-run the first pull request's check. Now the size passes and the review comments. Close the pull request.
+2. Open a pull request that sets `ceiling N` in `.maintainer/size`. The fence fails it, as it should. Approve it with `gh variable set MAINTAINER_OPEN -R R --body <its head commit>`, then re-run its check: a re-run reads the variables anew. Merge it.
+3. Edit the first pull request's title to start a fresh run. A re-run won't do: it keeps the default branch as it was when the run started, so it still sees no ceiling. Now the size passes and the review comments. Close the pull request.
 
 ### 6. Ruleset
 List `maintainer` and each CI job, all with GitHub Actions (app 15368) as their source:
