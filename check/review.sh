@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate: the review. Claude Opus 5.5 at max effort, with no tools, reads the diff, the
+# Gate: the review. Claude Opus 5.6 at max effort, with no tools, reads the diff, the
 # linked issues and ARCHITECTURE.md under REVIEW.md and ends with a verdict. It never
 # sees the pull request's description. A failed review sticks to its commit: only a new
 # commit gets a new review.
@@ -74,7 +74,7 @@ fi
 if ! (cd "$dir" && timeout 1500 env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
   CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" CLAUDE_CODE_EFFORT_LEVEL=max \
   claude -p "Review the change in the input, following your instructions. End with the verdict line." \
-  --system-prompt-file "$KIT/REVIEW.md" --model claude-opus-5-5 --effort max --tools "" \
+  --system-prompt-file "$KIT/REVIEW.md" --model claude-opus-5-6 --effort max --tools "" \
   --strict-mcp-config --setting-sources user --disable-slash-commands --no-session-persistence \
   --max-turns 2 < input.md > review.txt); then
   result review fail "Claude didn't finish the review: see the job log"
