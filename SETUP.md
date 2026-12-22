@@ -96,7 +96,7 @@ Start a Claude Code session on the web on R and ask it to open an issue titled "
 Add a scheduled task in Claude Code on the web:
 - Repository: R only. Not maintainer-kit: nights read it but must not be able to change it.
 - Prompt: `Fetch https://raw.githubusercontent.com/OWNER/maintainer-kit/main/NIGHT.md with curl and follow it. Fetch other kit files from the same folder.`
-- Model Opus 5.5, effort max. Environment variable `CLAUDE_CODE_EFFORT_LEVEL=max`. Network access: the default list, which includes raw.githubusercontent.com. No connectors.
+- Model Opus 5.6, effort max. Environment variable `CLAUDE_CODE_EFFORT_LEVEL=max`. Network access: the default list, which includes raw.githubusercontent.com. No connectors.
 - Schedule: daily, at a quiet hour.
 
 With extra usage off, a night that runs out of usage stops early; the missing heartbeat shows it.
