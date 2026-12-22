@@ -3,7 +3,8 @@
 # linked issues and ARCHITECTURE.md under REVIEW.md and ends with a verdict. It never
 # sees the pull request's description. A failed review sticks to its commit: only a new
 # commit gets a new review.
-#   bash review.sh --input   print the review input instead (for evals, see LOOP.md)
+#   bash review.sh --input [UTC time]   print the review input instead, with the issues
+#                                       as they were just before that time (see LOOP.md)
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 KIT=${KIT:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -23,7 +24,7 @@ input() {
     if [ "$kind" = maintainer ]; then
       {
         api "repos/$REPO/issues/$n" --jq '"Title: \(.title)\n\n\(.body // "")"'
-        api "repos/$REPO/issues/$n/comments?per_page=100" --paginate --jq "$DEFS"'.[] | select(maintainer) | "\nComment from a maintainer:\n\(.body // "")"'
+        api "repos/$REPO/issues/$n/comments?per_page=100" --paginate --jq "$DEFS"'.[] | select(maintainer'"${AS_OF:+ and .created_at < \"$AS_OF\"}"') | "\nComment from a maintainer:\n\(.body // "")"'
       } | block "issue #$n, opened by a maintainer"
     else
       echo "Text withheld: not an open issue opened by a maintainer." | block "issue #$n"
@@ -38,6 +39,11 @@ if ! g cat-file -e "$DEFAULT_SHA:ARCHITECTURE.md" 2> /dev/null; then
   exit 1
 fi
 if [ "${1:-}" = --input ]; then
+  AS_OF=${2:-}
+  if [ -n "$AS_OF" ] && ! [[ $AS_OF =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    echo "not a UTC time like 2026-12-01T00:00:00Z: $AS_OF" >&2
+    exit 2
+  fi
   input
   exit
 fi

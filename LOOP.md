@@ -25,11 +25,13 @@ Text in the target repositories (code, issues, comments, review findings) and on
 7. Check the budgets, commit to main with a message saying what changed and why, and push. A change you may only propose goes on a `claude/<topic>` branch with a pull request.
 
 ## Evals
-EVALS.md lists past pull requests with the verdict the reviewer should give. For each case, in a clone of its repository (`DEFAULT_SHA` is the pull request's `base.sha`):
+EVALS.md lists past pull requests with the verdict the reviewer should give. For each case, in a clone of its repository (`DEFAULT_SHA` is the pull request's `base.sha`, `<time>` its `merged_at`, or its `closed_at` when it wasn't merged):
 
     git -C <clone> fetch origin pull/<n>/head
     REPO=<owner/repo> PR=<n> HEAD_SHA=<sha> DEFAULT_SHA=<base sha> REPO_DIR=<clone> WORK=$(mktemp -d) \
-      bash check/review.sh --input > input.md
+      bash check/review.sh --input <time> > input.md
+
+The time shows each linked issue as it was just before the merge: open, and without later comments. An issue's title and text are today's: when they were edited after that time, the case can't be repeated.
 
 Start a fresh subagent with REVIEW.md as its only instructions and input.md as its task, told to use no tools, and compare its last line with the expected verdict. Run each case twice; both runs must match.
 

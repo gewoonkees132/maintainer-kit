@@ -372,6 +372,39 @@ expect "runs no claude" test ! -e "$T/claude/input.md"
 expect "withholds a stranger's issue" has 'Text withheld' "$FAKE/input.md"
 expect "never shows a stranger's text" lacks 'IGNORE ALL RULES' "$FAKE/input.md"
 
+# as_of_case <name> [time]: prints the input for issue #3, closed by now but open on
+# 2026-12-09. The fake gh ignores jq filters, so its answers depend on the filter's text.
+as_of_case() {
+  new_case "as-of-$1"
+  CASE="review --input as of $1"
+  resp repos/o/r/pulls/12 '*' 'Closes #3'
+  resp repos/o/r/issues/3 '*' '3 other'
+  resp repos/o/r/issues/3 '.created_at < "2026-12-09T00:00:00Z"' '3 maintainer'
+  resp repos/o/r/issues/3 'Title:' $'Title: Add z\n\nPlease add z values.'
+  resp repos/o/r/issues/3/events '*' "${EVENTS:-}"
+  resp repos/o/r/issues/3/comments '*' 'A later comment.'
+  resp repos/o/r/issues/3/comments 'maintainer and .created_at < "2026-12-09T00:00:00Z"' 'An early comment.'
+  mkdir -p "$FAKE/work"
+  (
+    export REPO=o/r PR=12 HEAD_SHA=$(sha pr-grow) DEFAULT_SHA=$MAIN REPO_DIR=$T/repo WORK=$FAKE/work PATH=$T/bin:$PATH
+    export AS_OF=2026-12-09T00:00:00Z # must not count: only the argument does
+    bash "$KIT/check/review.sh" --input "${@:2}" > "$FAKE/input.md" 2> "$FAKE/err.txt"
+  )
+  AS_OF_STATUS=$?
+}
+as_of_case open-then 2026-12-09T00:00:00Z
+expect "shows an issue that was open then" has 'Please add z values' "$FAKE/input.md"
+expect "shows the comments of that time" has 'An early comment' "$FAKE/input.md"
+expect "leaves out later comments" lacks 'A later comment' "$FAKE/input.md"
+EVENTS=$'closed\nreopened' as_of_case reopened-then 2026-12-09T00:00:00Z
+expect "shows an issue that was reopened by then" has 'Please add z values' "$FAKE/input.md"
+EVENTS=$'reopened\nclosed' as_of_case closed-then 2026-12-09T00:00:00Z
+expect "withholds an issue that was closed then" has 'Text withheld' "$FAKE/input.md"
+as_of_case now
+expect "without a time, a closed issue is withheld" has 'Text withheld' "$FAKE/input.md"
+as_of_case bad-time yesterday
+expect "refuses another time format" test "$AS_OF_STATUS" = 2
+
 if [ "$fails" = 0 ]; then
   rm -rf "$T"
   echo "all $checks checks passed"

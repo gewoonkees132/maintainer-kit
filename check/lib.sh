@@ -5,6 +5,7 @@
 shopt -s inherit_errexit
 export GIT_LFS_SKIP_SMUDGE=1 # count and diff LFS pointers; never download
 TAB=$'\t'
+AS_OF= # only review.sh --input sets it: show issues as they were just before this UTC time
 
 # api: gh api, printing nothing when the call fails (gh prints error bodies to stdout).
 api() { local out; out=$(gh api "$@") || return 1; [ -z "$out" ] || printf '%s\n' "$out"; }
@@ -31,10 +32,15 @@ DEFS='def maintainer: (.author_association | . == "OWNER" or . == "MEMBER" or . 
 # linked_issues: "<number> maintainer|other" for each issue the pull request's body
 # closes with a keyword. "maintainer" means open and opened by a maintainer.
 linked_issues() {
-  local n out
+  local n out last open='.state == "open"'
   if [ ! -e "$WORK/issues" ]; then
     for n in $(api "repos/$REPO/pulls/$PR" --jq '.body // ""' | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+#[0-9]+' | grep -oE '[0-9]+$' | sort -un | head -n 5); do
-      if out=$(api "repos/$REPO/issues/$n" --jq "$DEFS"'select(.pull_request == null) | "\(.number) \(if .state == "open" and maintainer then "maintainer" else "other" end)"'); then
+      if [ -n "$AS_OF" ]; then # open then: it existed, and wasn't last closed before that time
+        last=$(api "repos/$REPO/issues/$n/events?per_page=100" --paginate --jq '.[] | select((.event == "closed" or .event == "reopened") and .created_at < "'"$AS_OF"'") | .event' | tail -n 1) || return 1
+        open=false
+        [ "$last" = closed ] || open=".created_at < \"$AS_OF\""
+      fi
+      if out=$(api "repos/$REPO/issues/$n" --jq "$DEFS"'select(.pull_request == null) | "\(.number) \(if '"$open"' and maintainer then "maintainer" else "other" end)"'); then
         [ -z "$out" ] || echo "$out"
       fi
     done > "$WORK/issues"
