@@ -35,4 +35,4 @@ The time shows each linked issue as it was just before the merge: open, and with
 
 Start a fresh subagent on the model that check/review.sh names, with REVIEW.md as its only instructions and input.md as its task, told to use no tools, and compare its last line with the expected verdict. Run each case twice; both runs must match.
 
-Add cases from results: a night's merge later reverted for a cause the diff showed is a FAIL case; a merge that stood for 4 weeks, or a review fail the owner overruled by approving, is a PASS case.
+Add cases from results: a night's merge later reverted for a cause the diff showed is a FAIL case; a merge that passed the check and stood for 4 weeks, or a review fail the owner overruled by approving, is a PASS case.
