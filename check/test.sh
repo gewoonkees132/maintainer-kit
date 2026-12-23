@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the check scripts: runs run.sh and audit.sh against a throwaway repository,
-# with fake gh, cloc and claude, so it needs no network, token or GitHub repository.
+# with fake gh, cloc, claude and timeout, so it needs no network, token or GitHub repository.
 # The fake gh ignores jq filters: only real runs on GitHub test those.
 #   bash check/test.sh
 # Needs bash, git 2.40 or later and coreutils. Prints one line per case and exits non-zero
@@ -67,6 +67,13 @@ printf '%s\n' "\$@" > "$T/claude/args.txt"
 pwd > "$T/claude/pwd.txt"
 env | sort > "$T/claude/env.txt"
 cat "$T/claude/review.txt"
+EOF
+# Fake timeout: the real one, except that a review which takes the seconds in seconds.txt
+# runs out of a shorter limit at once.
+cat > "$T/bin/timeout" << EOF
+#!/usr/bin/env bash
+if [ -e "$T/claude/seconds.txt" ] && [ "\$(cat "$T/claude/seconds.txt")" -gt "\$1" ]; then exit 124; fi
+exec "$(command -v timeout)" "\$@"
 EOF
 chmod +x "$T/bin/"*
 
@@ -287,6 +294,19 @@ verdict 'VERDICT: PASS'
 run_case sticky-fail 1 pr-shrink
 expect "doesn't ask claude again" test ! -e "$T/claude/input.md"
 expect "reports the earlier finding" has 'earlier finding' "$FAKE/writes.log"
+
+new_case long-review
+verdict 'VERDICT: PASS'
+echo 2399 > "$T/claude/seconds.txt"
+run_case long-review 0 pr-shrink
+expect "a review may take 40 minutes" has "^review${TAB}pass"
+
+new_case endless-review
+verdict 'VERDICT: PASS'
+echo 2401 > "$T/claude/seconds.txt"
+run_case endless-review 1 pr-shrink
+expect "a review past 40 minutes fails" has "^review${TAB}fail${TAB}Claude didn't finish"
+expect "running out of time isn't a finding that sticks" lacks '^::error title=maintainer review failed'
 
 new_case brake-reverts
 resp repos/o/r/commits 'This reverts commit' $'aaa\nbbb'

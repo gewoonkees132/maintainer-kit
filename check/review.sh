@@ -77,7 +77,7 @@ if ! command -v claude > /dev/null; then
   env -i HOME="$HOME" PATH="$PATH" bash -c 'curl -fsSL https://claude.ai/install.sh | bash -s latest' > /dev/null
   PATH=$HOME/.local/bin:$PATH
 fi
-if ! (cd "$dir" && timeout 1500 env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+if ! (cd "$dir" && timeout 2400 env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
   CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" CLAUDE_CODE_EFFORT_LEVEL=max \
   claude -p "Review the change in the input, following your instructions. End with the verdict line." \
   --system-prompt-file "$KIT/REVIEW.md" --model claude-opus-5-6 --effort max --tools "" \
