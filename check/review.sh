@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Gate: the review. Claude Opus 5.6 at max effort, with no tools, reads the diff, the
 # linked issues and ARCHITECTURE.md under REVIEW.md and ends with a verdict. It never
-# sees the pull request's description. A failed review sticks to its commit: only a new
-# commit gets a new review.
+# sees the pull request's description. Two fresh reviews run at once, and both must pass.
+# A failed review sticks to its commit: only a new commit gets a new review.
 #   bash review.sh --input [UTC time]   print the review input instead, with the issues
 #                                       as they were just before that time (see LOOP.md)
 set -euo pipefail
@@ -77,28 +77,45 @@ if ! command -v claude > /dev/null; then
   env -i HOME="$HOME" PATH="$PATH" bash -c 'curl -fsSL https://claude.ai/install.sh | bash -s latest' > /dev/null
   PATH=$HOME/.local/bin:$PATH
 fi
-if ! (cd "$dir" && timeout 2400 env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
-  CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" CLAUDE_CODE_EFFORT_LEVEL=max \
-  claude -p "Review the change in the input, following your instructions. End with the verdict line." \
-  --system-prompt-file "$KIT/REVIEW.md" --model claude-opus-5-6 --effort max --tools "" \
-  --strict-mcp-config --setting-sources user --disable-slash-commands --no-session-persistence \
-  --max-turns 2 < input.md > review.txt); then
+# ask <1|2>: one fresh review, in a folder of its own and with its own Claude settings folder,
+# so the two never write the same file. One alone can miss a fault (Vasecreator#57).
+ask() {
+  mkdir "$dir/$1"
+  cd "$dir/$1"
+  timeout 2400 env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CLAUDE_CONFIG_DIR="$dir/config-$1" \
+    CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" CLAUDE_CODE_EFFORT_LEVEL=max \
+    claude -p "Review the change in the input, following your instructions. End with the verdict line." \
+    --system-prompt-file "$KIT/REVIEW.md" --model claude-opus-5-6 --effort max --tools "" \
+    --strict-mcp-config --setting-sources user --disable-slash-commands --no-session-persistence \
+    --max-turns 2 < ../input.md > review.txt
+}
+pids=() unfinished=
+for n in 1 2; do ask "$n" & pids[n]=$!; done
+: > "$WORK/review.txt"
+for n in 1 2; do
+  answer=$dir/$n/review.txt status=0
+  wait "${pids[n]}" || status=$?
+  sed "s/^/$n| /" "$answer" # prefixed, so no line reads as a workflow command
+  if [ "$status" != 0 ] || ! grep -q VERDICT "$answer"; then # an error is no finding: it doesn't stick
+    unfinished=1
+    continue
+  fi
+  last=$(grep -v '^[[:space:]]*$' "$answer" | tail -n 1 | tr -d '*`[:space:]')
+  [ "$last" != VERDICT:PASS ] || continue
+  { cat "$answer"; echo; } >> "$WORK/review.txt"
+  # Record the findings where nobody can edit them: an annotation on this check run.
+  msg=$(head -n 200 "$answer")
+  msg=${msg//'%'/%25}
+  msg=${msg//$'\r'/%0D}
+  msg=${msg//$'\n'/%0A}
+  echo "::error title=maintainer review failed::$msg"
+done
+if [ -s "$WORK/review.txt" ]; then
+  result review fail "Claude found problems: see the review below"
+  exit 1
+fi
+if [ -n "$unfinished" ]; then
   result review fail "Claude didn't finish the review: see the job log"
   exit 1
 fi
-cp "$dir/review.txt" "$WORK/review.txt"
-sed 's/^/| /' "$WORK/review.txt" # prefixed, so no line reads as a workflow command
-
-last=$(grep -v '^[[:space:]]*$' "$WORK/review.txt" | tail -n 1 | tr -d '*`[:space:]') || true
-if [ "$last" = VERDICT:PASS ]; then
-  result review pass "Claude found no problem"
-  exit 0
-fi
-# Record the findings where nobody can edit them: an annotation on this check run.
-msg=$(head -n 200 "$WORK/review.txt")
-msg=${msg//'%'/%25}
-msg=${msg//$'\r'/%0D}
-msg=${msg//$'\n'/%0A}
-echo "::error title=maintainer review failed::$msg"
-result review fail "Claude found problems: see the review below"
-exit 1
+result review pass "Claude found no problem in two reviews"

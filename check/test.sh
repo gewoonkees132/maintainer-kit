@@ -59,20 +59,29 @@ done < "$list"
 echo 'files,language,blank,comment,code,"fake cloc"'
 echo "1,Python,0,0,$n"
 EOF
-# Fake claude: records its input, arguments, folder and environment; answers review.txt.
+# Fake claude: records its input, arguments, folder and environment; answers review.txt,
+# or review-1.txt or review-2.txt for one of the two reviews. It fails when the other
+# review doesn't start within 10 seconds, and after its answer when exit-1 or exit-2 exists.
 cat > "$T/bin/claude" << EOF
 #!/usr/bin/env bash
 cat > "$T/claude/input.md"
 printf '%s\n' "\$@" > "$T/claude/args.txt"
 pwd > "$T/claude/pwd.txt"
 env | sort > "$T/claude/env.txt"
-cat "$T/claude/review.txt"
+f="$T/claude/review-\${PWD##*/}.txt"
+[ -e "\$f" ] || f="$T/claude/review.txt"
+cat "\$f"
+n=\${PWD##*/}
+for i in {1..100}; do [ ! -d "../\$((3 - n))" ] || break; sleep 0.1; done
+[ -d "../\$((3 - n))" ] && [ ! -e "$T/claude/exit-\$n" ]
 EOF
 # Fake timeout: the real one, except that a review which takes the seconds in seconds.txt
-# runs out of a shorter limit at once.
+# (seconds-1.txt or seconds-2.txt for one of the two) runs out of a shorter limit at once.
 cat > "$T/bin/timeout" << EOF
 #!/usr/bin/env bash
-if [ -e "$T/claude/seconds.txt" ] && [ "\$(cat "$T/claude/seconds.txt")" -gt "\$1" ]; then exit 124; fi
+f="$T/claude/seconds-\${PWD##*/}.txt"
+[ -e "\$f" ] || f="$T/claude/seconds.txt"
+if [ -e "\$f" ] && [ "\$(cat "\$f")" -gt "\$1" ]; then exit 124; fi
 exec "$(command -v timeout)" "\$@"
 EOF
 chmod +x "$T/bin/"*
@@ -187,7 +196,7 @@ expect "input has ARCHITECTURE.md" has '^=====BEGIN ARCHITECTURE.md [0-9a-f]{16}
 expect "claude runs outside the checkout" has '/tmp/review\.' "$T/claude/pwd.txt"
 expect "claude runs with no tools" grep -qx -- '--tools' "$T/claude/args.txt"
 # MSYSTEM, SYSTEMROOT and WINDIR: Git Bash on Windows adds them to every program.
-expect "claude's environment holds only what it needs" bash -c "! cut -d= -f1 '$T/claude/env.txt' | grep -vxE 'HOME|PATH|LANG|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_EFFORT_LEVEL|PWD|OLDPWD|SHLVL|_|MSYSTEM|SYSTEMROOT|WINDIR'"
+expect "claude's environment holds only what it needs" bash -c "! cut -d= -f1 '$T/claude/env.txt' | grep -vxE 'HOME|PATH|LANG|CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_EFFORT_LEVEL|PWD|OLDPWD|SHLVL|_|MSYSTEM|SYSTEMROOT|WINDIR'"
 expect "report posted" has '^<!-- maintainer-check -->$' "$FAKE/writes.log"
 
 new_case fenced
@@ -307,6 +316,48 @@ echo 2401 > "$T/claude/seconds.txt"
 run_case endless-review 1 pr-shrink
 expect "a review past 40 minutes fails" has "^review${TAB}fail${TAB}Claude didn't finish"
 expect "running out of time isn't a finding that sticks" lacks '^::error title=maintainer review failed'
+
+for n in 1 2; do
+  new_case "only-$n-fails"
+  verdict 'VERDICT: PASS'
+  printf '9 src/app.py:1 wrong\nVERDICT: FAIL\n' > "$T/claude/review-$n.txt"
+  run_case "only-$n-fails" 1 pr-shrink
+  expect "one failed review is enough, and sticks" has '^::error title=maintainer review failed::9 src/app.py:1'
+
+  new_case "only-$n-fails-other-late"
+  printf '9 src/app.py:1 wrong\nVERDICT: FAIL\n' > "$T/claude/review-$n.txt"
+  echo 2401 > "$T/claude/seconds-$((3 - n)).txt"
+  run_case "only-$n-fails-other-late" 1 pr-shrink
+  expect "a finding sticks when the other review runs out of time" has '^::error title=maintainer review failed::9 src/app.py:1'
+
+  new_case "only-$n-late"
+  verdict 'VERDICT: PASS'
+  echo 2401 > "$T/claude/seconds-$n.txt"
+  run_case "only-$n-late" 1 pr-shrink
+  expect "one unfinished review fails" has "^review${TAB}fail${TAB}Claude didn't finish"
+  expect "and doesn't stick" lacks '^::error title=maintainer review failed'
+
+  new_case "only-$n-crashes"
+  verdict 'VERDICT: PASS'
+  : > "$T/claude/exit-$n"
+  run_case "only-$n-crashes" 1 pr-shrink
+  expect "a pass from a review that crashed doesn't count" has "^review${TAB}fail${TAB}Claude didn't finish"
+
+  new_case "only-$n-errors"
+  verdict 'VERDICT: PASS'
+  echo 'API Error: overloaded' > "$T/claude/review-$n.txt"
+  run_case "only-$n-errors" 1 pr-shrink
+  expect "an answer without a verdict fails" has "^review${TAB}fail${TAB}Claude didn't finish"
+  expect "and doesn't stick either" lacks '^::error title=maintainer review failed'
+  expect "the log shows it" has "^$n\\| API Error: overloaded"
+done
+
+new_case both-fail
+printf '9 src/app.py:1 wrong\nVERDICT: FAIL\n' > "$T/claude/review-1.txt"
+printf '2 src/app.py:2 lost\nVERDICT: FAIL\n' > "$T/claude/review-2.txt"
+run_case both-fail 1 pr-shrink
+expect "keeps the findings of the first" has '^::error title=maintainer review failed::9 src/app.py:1'
+expect "keeps the findings of the second" has '^::error title=maintainer review failed::2 src/app.py:2'
 
 new_case brake-reverts
 resp repos/o/r/commits 'This reverts commit' $'aaa\nbbb'
