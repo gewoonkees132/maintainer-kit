@@ -8,7 +8,7 @@ Unattended Claude Code runs that maintain your repositories every night like a g
   - *fence*: paths in `.maintainer/fence` change only with your approval: CI, the check's own rules, dependencies, one-way doors;
   - *size*: production code may grow only in a pull request that closes an issue a maintainer opened, and never past your ceiling;
   - *brake*: merges wait while the default branch is red. They stop, until you release them, after two reverts in a week, a merge whose check was faked or failed, or an issue labeled `brake`;
-  - *review*: Claude Opus 5.6 at max effort, with no tools, judges the diff against `REVIEW.md`, the linked issues and `ARCHITECTURE.md`. It never sees the pull request's description.
+  - *review*: two fresh reviews by Claude Opus 5.6 at max effort, with no tools, judge the diff against `REVIEW.md`, the linked issues and `ARCHITECTURE.md`. Both must pass. They never see the pull request's description.
 - **Kit loop.** A weekly task reads what happened on GitHub and improves `NIGHT.md`. Changes to the review wait until you move the pin.
 
 Goals, in order: trustworthy, leaner, issues closed, cost. See `CONSTITUTION.md`.

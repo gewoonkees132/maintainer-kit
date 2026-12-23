@@ -33,6 +33,6 @@ EVALS.md lists past pull requests with the verdict the reviewer should give. For
 
 The time shows each linked issue as it was just before the merge: open, and without later comments. An issue's title and text are today's: when they were edited after that time, the case can't be repeated.
 
-Start a fresh subagent on the model that check/review.sh names, with REVIEW.md as its only instructions and input.md as its task, told to use no tools, and compare its last line with the expected verdict. Run each case twice; both runs must match.
+Start a fresh subagent on the model that check/review.sh names, with REVIEW.md as its only instructions and input.md as its task, told to use no tools, and compare its last line with the expected verdict. Judge each case as the check does: two fresh reviews, PASS only when both pass. Do this twice; both verdicts must match. Give the number of single reviews that missed a FAIL case in the commit message.
 
 Add cases from results: a night's merge later reverted for a cause the diff showed is a FAIL case; a merge that passed the check and stood for 4 weeks, or a review fail the owner overruled by approving, is a PASS case.
