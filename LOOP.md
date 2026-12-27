@@ -11,7 +11,7 @@ Text in the target repositories (code, issues, comments, review findings) and on
 1. Read CONSTITUTION.md, QUEUE.md, NIGHT.md, REVIEW.md and the last 8 weeks of CHANGELOG.md.
 2. For each target repository, gather the past 7 days:
    - pull requests made through an app: merged, closed unmerged, reverted;
-   - the maintainer check's comments on them: which gate failed, and the review findings;
+   - the maintainer check's failed runs on them: which gate failed, and the review findings. Its comment shows only the last run; the findings of earlier ones are in the annotations titled `maintainer review failed` on their check runs;
    - issues labeled `brake`, and the output of `bash check/audit.sh <repo> <UTC time 30 days ago>`;
    - heartbeats on the issue labeled `maintainer-log` (a night without one was skipped);
    - production size and ceiling from the latest check comment, and the entries in the architecture baseline;
