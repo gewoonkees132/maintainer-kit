@@ -46,3 +46,6 @@ Always, even after stopping early, comment once on the issue labeled `maintainer
 
 ## Practice
 Lines the kit loop adds, each citing the pull requests that taught it.
+- When an issue asks for something in any order or for any input, try many random ones before you open the pull request, not a few examples, and compare with the default branch, so that nothing it gets right is lost. In Vasecreator#72 and #77 the review found one missed case after another, and both closed unmerged.
+- When you remove or change a name, search the documents and comments for it too, and when you write there that something holds for every case, check all the code. Vasecreator#97 and #98 failed their first review on a document that didn't match the code.
+- Before any maintenance, every open maintainer's issue gets one pull request that does all it asks, or one question in its comments, unless your question already stands there or the issue itself says what it waits for. When it is too big for one pull request, ask for an issue per part. No night gave Vasecreator#76 a pull request or a question while twelve clean-ups merged (#82 to #99).
